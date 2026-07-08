@@ -6,7 +6,6 @@ const REQUIRED_VARS = [
   "SLACK_USER_ID",
   "NOTION_API_KEY",
   "NOTION_DATABASE_ID",
-  "ANTHROPIC_API_KEY",
 ] as const;
 
 const missing = REQUIRED_VARS.filter((name) => !process.env[name]);
@@ -24,7 +23,6 @@ export const config = {
   slackUserId: process.env.SLACK_USER_ID!,
   notionApiKey: process.env.NOTION_API_KEY!,
   notionDatabaseId: process.env.NOTION_DATABASE_ID!,
-  anthropicApiKey: process.env.ANTHROPIC_API_KEY!,
   timezone: process.env.TIMEZONE ?? "America/Vancouver",
   promptTime: process.env.PROMPT_TIME ?? "20:00",
   themeJobDay: process.env.THEME_JOB_DAY ?? "SUN",

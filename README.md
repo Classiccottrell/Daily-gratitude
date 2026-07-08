@@ -4,10 +4,10 @@ A small unattended service that runs a daily gratitude ritual:
 
 1. **Daily prompt** — at a configurable time (default 8:00 PM), the bot DMs you in Slack: *"What are you thankful for today?"*
 2. **Logging** — any DM you send the bot is written to a Notion database (`Date`, `Entry`, `Themes`) and confirmed with a ✅ reaction.
-3. **Weekly themes** — once a week, your last 90 days of entries are sent to Claude (`claude-sonnet-4-6`), which identifies 3–6 recurring themes. The themes are written back onto the Notion rows as multi-select tags, and you get a short Slack summary including what's new or shifted since last time.
+3. **Weekly themes** — once a week, your last 90 days of entries are clustered into 3–6 recurring themes **locally, on your own machine** (a small sentence-embedding model runs inside the bot — free, no API key, and your journal never leaves your server). The themes are written back onto the Notion rows as multi-select tags, and you get a short Slack summary including what's new or shifted since last time.
 4. **On-demand recap** — `/gratitude-recap` in Slack shows your recent themes with a couple of representative entries each, any time.
 
-Built with Node.js 20+, TypeScript, `@slack/bolt` (Socket Mode — no public URL needed), `@notionhq/client`, `node-cron`, and `@anthropic-ai/sdk`.
+Built with Node.js 20+, TypeScript, `@slack/bolt` (Socket Mode — no public URL needed), `@notionhq/client`, `node-cron`, and `@huggingface/transformers` (local embeddings for theme detection).
 
 ---
 
@@ -69,11 +69,7 @@ Built with Node.js 20+, TypeScript, `@slack/bolt` (Socket Mode — no public URL
 4. Copy the **database ID** from the database URL — the 32-char hex segment before the `?`:
    `https://www.notion.so/yourname/`**`25c8f0b1e49c4d0a9f3ab2c1d4e5f6a7`**`?v=...` → `NOTION_DATABASE_ID`.
 
-### 3. Anthropic
-
-Create an API key at [platform.claude.com](https://platform.claude.com/) → `ANTHROPIC_API_KEY`. The theme job uses `claude-sonnet-4-6` and runs once a week over at most ~90 short entries, so cost is negligible.
-
-### 4. Environment & run
+### 3. Environment & run
 
 ```bash
 cp .env.example .env   # fill in the values from the steps above
@@ -98,13 +94,12 @@ Environment variables:
 | `SLACK_USER_ID`     | ✅       | —                   | Who receives the daily DM                 |
 | `NOTION_API_KEY`    | ✅       | —                   | Notion integration secret                 |
 | `NOTION_DATABASE_ID`| ✅       | —                   | Gratitude database ID                     |
-| `ANTHROPIC_API_KEY` | ✅       | —                   | For weekly theme extraction               |
 | `TIMEZONE`          |          | `America/Vancouver` | IANA timezone for all scheduling          |
 | `PROMPT_TIME`       |          | `20:00`             | Daily prompt time (24h `HH:MM`)           |
 | `THEME_JOB_DAY`     |          | `SUN`               | Theme job day (`SUN`–`SAT`)               |
 | `THEME_JOB_TIME`    |          | `09:00`             | Theme job time (24h `HH:MM`)              |
 
-### 5. Keep it running
+### 4. Keep it running
 
 Any process manager works. Examples:
 
@@ -124,7 +119,7 @@ npx pm2 start "npm start" --name gratitude-bot
 
 - **Every DM you send the bot is logged** — not just replies right after the prompt, so you can journal any time. Message edits and other non-plain messages are ignored.
 - The ✅ reaction is added only after the Notion write succeeds; on failure the bot replies in-thread with an error instead of failing silently.
-- The weekly job **replaces** the `Themes` tags on the entries it matched, keeping labels consistent run-over-run (the model is shown the previous labels and asked to reuse them where the theme persists).
+- Theme detection is **free and fully local**: entries are embedded with a small sentence-transformer (`all-MiniLM-L6-v2`, ~25MB, downloaded once on the first theme run and cached), clustered with k-means (the 3–6 cluster count is picked by silhouette score), and each cluster is labeled from its most characteristic words. The weekly job **replaces** the `Themes` tags on the entries it clustered, and needs at least 6 entries before it starts theming.
 - `/gratitude-recap` reads whatever themes are already stored in Notion, so it works independently of the weekly job's schedule.
 - Scheduled jobs are wrapped so a failed run (network blip, API error) is logged and never crashes the long-running process.
 
@@ -136,6 +131,6 @@ src/
   index.ts       entrypoint: Bolt app + Notion init + cron jobs
   slack.ts       DM listener, /gratitude-recap, DM helpers, recap formatting
   notion.ts      database introspection, entry read/write helpers
-  themes.ts      Claude theme extraction (structured JSON output) + tag write-back
+  themes.ts      local theme detection (embeddings + k-means + TF-IDF labels) + tag write-back
   scheduler.ts   cron expression building + job scheduling
 ```
